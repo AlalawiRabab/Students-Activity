@@ -2,15 +2,15 @@
  * parents-share.js — نموذج مشاركة ولي الأمر (بدون حساب)
  * التحقق هنا للراحة فقط؛ التحقق الفعلي في Edge Function parent-submit.
  */
-import { bootPublicPage } from './app.js?v=5d91e4a-fix';
+import { bootPublicPage } from './app.js?v=avfix1';
 import {
   listEvents,
   submitParentPost,
   imageObjectUrl,
   bindMediaBlobLifecycle,
   MEDIA_LOCAL_COPY_NOTE,
-} from './parents-service.js?v=5d91e4a-fix';
-import { isMissingSchemaError } from './file-manager.js?v=5d91e4a-fix';
+} from './parents-service.js?v=avfix1';
+import { isMissingSchemaError } from './file-manager.js?v=avfix1';
 import {
   PARENT_MAX_IMAGES,
   PARENT_MAX_IMAGE_SIZE,
@@ -18,11 +18,11 @@ import {
   PARENT_MAX_AUDIO_SIZE,
   PARENT_VIDEO_ACCEPT,
   PARENT_AUDIO_ACCEPT,
-} from './config.js?v=5d91e4a-fix';
-import { validateParentImage, validateParentVideo, validateParentAudio } from './validators.js?v=5d91e4a-fix';
-import { setButtonLoading, field, copyShareLinkButton } from './ui.js?v=5d91e4a-fix';
-import { createEl, clearElement, formatBytes, logDev } from './utils.js?v=5d91e4a-fix';
-import { icon } from './icons.js?v=5d91e4a-fix';
+} from './config.js?v=avfix1';
+import { validateParentImage, validateParentVideo, validateParentAudio } from './validators.js?v=avfix1';
+import { setButtonLoading, field, copyShareLinkButton } from './ui.js?v=avfix1';
+import { createEl, clearElement, formatBytes, logDev } from './utils.js?v=avfix1';
+import { icon } from './icons.js?v=avfix1';
 
 export const CONSENT_TEXT =
   'أؤكد موافقتي وامتلاكي الإذن بمشاركة الصور والفيديو والتسجيلات الصوتية المرفقة للنشر في منصة المدرسة';
@@ -275,28 +275,33 @@ function renderForm(host, events) {
     try {
       micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       recordChunks = [];
-      const mime = MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-        ? 'audio/mp4'
-        : '';
+      // تفضيل MP4/AAC أولاً لتوافق Safari والآيفون؛ WebM احتياطي لكروم/أندرويد
+      const mimeCandidates = [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/aac',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+      ];
+      const mime = mimeCandidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
       recorder = mime ? new MediaRecorder(micStream, { mimeType: mime }) : new MediaRecorder(micStream);
       recorder.ondataavailable = (e) => {
         if (e.data?.size) recordChunks.push(e.data);
       };
       recorder.onstop = () => {
-        const type = recorder?.mimeType || recordChunks[0]?.type || 'audio/webm';
+        const rawType = recorder?.mimeType || recordChunks[0]?.type || mime || 'audio/mp4';
+        const type = rawType.split(';')[0].trim() || 'audio/mp4';
         const blob = new Blob(recordChunks, { type });
         micStream?.getTracks().forEach((t) => t.stop());
         micStream = null;
         recorder = null;
         recordBtn.classList.remove('is-recording');
         recordBtn.replaceChildren(icon('mic', { size: 18 }), createEl('span', { textContent: 'تسجيل من الميكروفون' }));
-        const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-        const file = new File([blob], `recording.${ext}`, { type });
+        const ext = /mp4|aac|m4a/i.test(type) ? 'm4a' : /ogg/i.test(type) ? 'ogg' : /webm/i.test(type) ? 'webm' : 'm4a';
+        const file = new File([blob], `recording.${ext}`, { type: ext === 'm4a' ? 'audio/mp4' : type });
         setAudio(file);
       };
-      recorder.start();
+      recorder.start(1000);
       recordBtn.classList.add('is-recording');
       recordBtn.replaceChildren(icon('mic', { size: 18 }), createEl('span', { textContent: 'إيقاف التسجيل' }));
     } catch (err) {

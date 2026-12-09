@@ -1,8 +1,29 @@
 /**
  * parents-ui.js — عناصر عرض مشتركة لـ «بعيون أهالينا»: صور كسولة + عارض صور
  */
-import { createEl, clearElement, logDev } from './utils.js?v=5d91e4a-fix';
-import { icon } from './icons.js?v=5d91e4a-fix';
+import { createEl, clearElement, logDev, getFileExtension } from './utils.js?v=avfix1';
+import { icon } from './icons.js?v=avfix1';
+
+/** تطبيع خفيف للـ MIME داخل الواجهة (يتوافق مع parents-service.normalizeMediaMime) */
+function uiNormalizeMime(mime = '', path = '', kind = '') {
+  let m = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (m === 'audio/mp3') m = 'audio/mpeg';
+  if (m === 'audio/x-m4a' || m === 'audio/m4a') m = 'audio/mp4';
+  if (m === 'audio/x-wav' || m === 'audio/wave') m = 'audio/wav';
+  if (m === 'audio/x-aac') m = 'audio/aac';
+  if (!m || m === 'application/octet-stream') {
+    const ext = getFileExtension(path || '');
+    const map = {
+      mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+      ogg: 'audio/ogg', webm: kind === 'audio' ? 'audio/webm' : 'video/webm',
+      mp4: kind === 'audio' ? 'audio/mp4' : 'video/mp4', mov: 'video/quicktime',
+    };
+    return map[ext] || '';
+  }
+  if (kind === 'audio' && m === 'video/webm') return 'audio/webm';
+  if (kind === 'audio' && m === 'video/mp4') return 'audio/mp4';
+  return m;
+}
 
 let observer = null;
 const starters = new WeakMap();
@@ -298,44 +319,181 @@ export function postMediaLarge(images, { getUrl, caption }) {
   return frame;
 }
 
+function formatMediaDuration(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '—:—';
+  const s = Math.round(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function mediaErrorMessage(el, mime = '') {
+  const code = el?.error?.code;
+  const mimeL = String(mime || '').toLowerCase();
+  const looksWebm = mimeL.includes('webm') || mimeL.includes('ogg');
+  if (code === 2) return 'انقطع التحميل مؤقتاً. يمكنك إعادة المحاولة.';
+  if (code === 3) return 'تعذّر فك ترميز هذا المرفق على الجهاز الحالي.';
+  if (code === 4 || looksWebm) {
+    const probe = document.createElement(el?.tagName?.toLowerCase() === 'video' ? 'video' : 'audio');
+    const support = mime ? probe.canPlayType(mime) : '';
+    if (!support && looksWebm) {
+      return 'هذه الصيغة (WebM/OGG) غير مدعومة على هذا الجهاز. جرّبي Safari/Chrome على جهاز آخر أو ارفعي MP3/M4A.';
+    }
+    if (code === 4) return 'صيغة المرفق غير مدعومة على هذا المتصفح.';
+  }
+  return 'تعذّر تشغيل هذا المرفق';
+}
+
+function markAvFailed(box, className, message, onRetry) {
+  box.classList.remove(`${className}--loading`);
+  box.classList.add(`${className}--failed`);
+  box.removeAttribute('aria-busy');
+  const children = [
+    icon('image', { size: 26 }),
+    createEl('span', { className: 'muted pe-media-failed', textContent: message }),
+  ];
+  if (typeof onRetry === 'function') {
+    const retry = createEl('button', {
+      type: 'button',
+      className: 'btn btn--ghost btn--sm pe-av__retry',
+    }, [createEl('span', { textContent: 'إعادة المحاولة' })]);
+    retry.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onRetry();
+    });
+    children.push(retry);
+  }
+  box.replaceChildren(...children);
+}
+
 /**
- * مشغّل فيديو/صوت كسول (بدون تشغيل تلقائي)
+ * مشغّل فيديو/صوت كسول (بدون تشغيل تلقائي) مع مدة وإعادة محاولة وملء شاشة للفيديو
  * @param {{ getUrl: () => Promise<string>, mime?: string, kind: 'video'|'audio', className?: string }} opts
  */
 export function lazyAvPlayer({ getUrl, mime = '', kind, className = 'pe-av' }) {
-  const box = createEl('div', { className: `${className} ${className}--loading`, 'aria-busy': 'true' }, [
-    createEl('span', { className: 'spinner spinner--dark', 'aria-hidden': 'true' }),
-  ]);
-  lazy(box, async () => {
+  const box = createEl('div', {
+    className: `${className} ${className}--loading ${className}--${kind}`,
+    'aria-busy': 'true',
+  }, [createEl('span', { className: 'spinner spinner--dark', 'aria-hidden': 'true' })]);
+
+  let loadGen = 0;
+
+  const mount = async () => {
+    const gen = ++loadGen;
+    box.className = `${className} ${className}--loading ${className}--${kind}`;
+    box.setAttribute('aria-busy', 'true');
+    box.replaceChildren(createEl('span', { className: 'spinner spinner--dark', 'aria-hidden': 'true' }));
+
     try {
       const url = await getUrl();
+      if (gen !== loadGen || !box.isConnected) return;
+
+      const useBlob = String(url).startsWith('blob:');
       const el = createEl(kind, {
         className: `${className}__el`,
-        src: url,
         controls: true,
         controlsList: 'nodownload',
-        preload: 'metadata',
+        // Signed URL يدعم Range؛ Blob يُحمَّل كاملاً — للفيديو عبر Blob نؤجّل حتى التشغيل
+        preload: kind === 'video' && useBlob ? 'none' : 'metadata',
         playsInline: true,
       });
-      if (mime) el.setAttribute('type', mime);
-      el.addEventListener('loadedmetadata', () => {
-        box.replaceChildren(el);
-        box.classList.remove(`${className}--loading`);
-        box.removeAttribute('aria-busy');
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', '');
+      if (kind === 'video') {
+        el.setAttribute('controlslist', 'nodownload');
+        try { el.setAttribute('disablePictureInPicture', ''); } catch { /* ignore */ }
+      }
+
+      // <source type> أدق من type على العنصر — يساعد Safari على اختيار المفكّك
+      const source = createEl('source', { src: url });
+      if (mime) source.setAttribute('type', mime);
+      el.appendChild(source);
+
+      const durationEl = createEl('span', {
+        className: `${className}__duration`,
+        hidden: kind !== 'audio',
+        textContent: 'المدة: —:—',
       });
-      el.addEventListener('error', () => markFailed(box, className, 'تعذّر تشغيل هذا المرفق'));
-      // بعض المتصفحات لا تطلق loadedmetadata بسرعة
-      setTimeout(() => {
-        if (!box.classList.contains(`${className}--loading`)) return;
-        box.replaceChildren(el);
+
+      const showReady = () => {
+        if (gen !== loadGen || !box.isConnected) return;
+        const shellKids = [el];
+        if (kind === 'audio') shellKids.push(durationEl);
+        if (kind === 'video') {
+          const fsBtn = createEl('button', {
+            type: 'button',
+            className: `btn btn--ghost btn--sm ${className}__fs`,
+            'aria-label': 'ملء الشاشة',
+          }, [createEl('span', { textContent: 'ملء الشاشة' })]);
+          fsBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+              if (document.fullscreenElement) await document.exitFullscreen();
+              else if (el.requestFullscreen) await el.requestFullscreen();
+              else if (el.webkitEnterFullscreen) el.webkitEnterFullscreen();
+            } catch (err) {
+              logDev('fullscreen', err);
+            }
+          });
+          shellKids.push(fsBtn);
+        }
+        box.replaceChildren(
+          createEl('div', { className: `${className}__shell` }, shellKids)
+        );
         box.classList.remove(`${className}--loading`);
+        box.classList.remove(`${className}--failed`);
         box.removeAttribute('aria-busy');
-      }, 1200);
+      };
+
+      el.addEventListener('loadedmetadata', () => {
+        if (kind === 'audio' && Number.isFinite(el.duration)) {
+          durationEl.textContent = `المدة: ${formatMediaDuration(el.duration)}`;
+          durationEl.hidden = false;
+        }
+        showReady();
+      });
+
+      el.addEventListener('error', () => {
+        if (gen !== loadGen) return;
+        const msg = mediaErrorMessage(el, mime);
+        logDev('av MediaError', { code: el.error?.code, message: el.error?.message, mime });
+        markAvFailed(box, className, msg, () => {
+          loadGen += 1;
+          mount();
+        });
+      });
+
+      if (kind === 'video' && useBlob) {
+        el.addEventListener(
+          'play',
+          () => {
+            if (el.preload === 'none') {
+              el.preload = 'metadata';
+              try { el.load(); } catch { /* ignore */ }
+            }
+          },
+          { once: true }
+        );
+        showReady();
+      } else {
+        try { el.load(); } catch { /* ignore */ }
+        setTimeout(() => {
+          if (gen !== loadGen) return;
+          if (!box.classList.contains(`${className}--loading`)) return;
+          showReady();
+        }, 1500);
+      }
     } catch (err) {
+      if (gen !== loadGen) return;
       logDev('av', err);
-      markFailed(box, className, 'تعذّر تحميل هذا المرفق');
+      markAvFailed(box, className, 'تعذّر تحميل هذا المرفق', () => {
+        loadGen += 1;
+        mount();
+      });
     }
-  });
+  };
+
+  lazy(box, () => { mount(); });
   return box;
 }
 
@@ -365,7 +523,7 @@ export function postAttachments(post, { getUrl, caption = '', compact = false })
         createEl('span', { className: 'pe-av-block__label', textContent: 'فيديو' }),
         lazyAvPlayer({
           getUrl: () => getUrl(video),
-          mime: video.mime_type,
+          mime: uiNormalizeMime(video.mime_type, video.storage_path, 'video'),
           kind: 'video',
           className: compact ? 'pe-av pe-av--sm' : 'pe-av',
         }),
@@ -378,7 +536,7 @@ export function postAttachments(post, { getUrl, caption = '', compact = false })
         createEl('span', { className: 'pe-av-block__label', textContent: 'تسجيل صوتي' }),
         lazyAvPlayer({
           getUrl: () => getUrl(audio),
-          mime: audio.mime_type,
+          mime: uiNormalizeMime(audio.mime_type, audio.storage_path, 'audio'),
           kind: 'audio',
           className: compact ? 'pe-av pe-av--sm' : 'pe-av',
         }),

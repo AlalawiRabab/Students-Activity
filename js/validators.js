@@ -14,8 +14,8 @@ import {
   PARENT_MAX_VIDEO_SIZE,
   PARENT_MAX_AUDIO_SIZE,
   PARENT_IMAGE_TYPES,
-} from './config.js?v=5d91e4a-fix';
-import { getFileExtension } from './utils.js?v=5d91e4a-fix';
+} from './config.js?v=avfix1';
+import { getFileExtension } from './utils.js?v=avfix1';
 
 const EXT_BY_MIME = {
   'image/jpeg': ['jpg', 'jpeg'],
@@ -196,7 +196,9 @@ export function validateParentVideo(file) {
   if (file.size > PARENT_MAX_VIDEO_SIZE) {
     return { ok: false, error: `«${file.name}»: حجم الفيديو يتجاوز 50 ميجابايت` };
   }
-  return { ok: true, ext, mime: file.type?.startsWith('video/') ? file.type : mime, kind: 'video' };
+  let resolvedMime = file.type?.startsWith('video/') ? file.type.split(';')[0].trim() : mime;
+  if (resolvedMime === 'video/x-m4v') resolvedMime = 'video/mp4';
+  return { ok: true, ext, mime: resolvedMime, kind: 'video' };
 }
 
 const PARENT_AUDIO_EXTS = {
@@ -220,11 +222,16 @@ export function validateParentAudio(file) {
   if (file.size > PARENT_MAX_AUDIO_SIZE) {
     return { ok: false, error: `«${file.name}»: حجم الملف الصوتي يتجاوز 15 ميجابايت` };
   }
-  const resolvedExt = ext || (file.type.includes('webm') ? 'webm' : file.type.includes('mp4') ? 'm4a' : 'mp3');
+  const resolvedExt = ext || (file.type.includes('webm') ? 'webm' : file.type.includes('mp4') || file.type.includes('aac') ? 'm4a' : 'mp3');
+  let resolvedMime = file.type?.startsWith('audio/') ? file.type.split(';')[0].trim() : mime || 'audio/mpeg';
+  if (resolvedMime === 'audio/mp3') resolvedMime = 'audio/mpeg';
+  if (resolvedMime === 'audio/x-m4a' || resolvedMime === 'audio/m4a') resolvedMime = 'audio/mp4';
+  if (resolvedMime === 'audio/x-wav' || resolvedMime === 'audio/wave') resolvedMime = 'audio/wav';
+  if (resolvedMime === 'audio/x-aac') resolvedMime = 'audio/aac';
   return {
     ok: true,
     ext: resolvedExt,
-    mime: file.type?.startsWith('audio/') ? file.type : mime || 'audio/mpeg',
+    mime: resolvedMime,
     kind: 'audio',
   };
 }

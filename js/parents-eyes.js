@@ -2,21 +2,23 @@
  * parents-eyes.js — «بعيون أهالينا» للعامة: المناسبات والمشاركات المعتمدة فقط
  * ?event=<id> يعرض صفحة المناسبة
  */
-import { bootPublicPage } from './app.js?v=5d91e4a-fix';
-import { isFeatureManager } from './auth.js?v=5d91e4a-fix';
+import { bootPublicPage } from './app.js?v=avfix1';
+import { isFeatureManager } from './auth.js?v=avfix1';
 import {
   listEvents,
   getEvent,
   listApprovedPosts,
   approvedCounts,
   imageObjectUrl,
+  mediaPlayUrl,
   bindMediaBlobLifecycle,
   MEDIA_LOCAL_COPY_NOTE,
-} from './parents-service.js?v=5d91e4a-fix';
-import { lazyImage, postAttachments } from './parents-ui.js?v=5d91e4a-fix';
-import { isMissingSchemaError } from './file-manager.js?v=5d91e4a-fix';
-import { createEl, formatDate, logDev } from './utils.js?v=5d91e4a-fix';
-import { icon } from './icons.js?v=5d91e4a-fix';
+  normalizeMediaMime,
+} from './parents-service.js?v=avfix1';
+import { lazyImage, postAttachments } from './parents-ui.js?v=avfix1';
+import { isMissingSchemaError } from './file-manager.js?v=avfix1';
+import { createEl, formatDate, logDev } from './utils.js?v=avfix1';
+import { icon } from './icons.js?v=avfix1';
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -186,7 +188,16 @@ function postCard(post, ev) {
   const caption = `${ev.title} — ${author}`;
   return createEl('article', { className: 'pe-post pe-post--large' }, [
     postAttachments(post, {
-      getUrl: (item) => imageObjectUrl(item.storage_path),
+      getUrl: (item) => {
+        const kind = item.kind || (String(item.mime_type || '').startsWith('video/')
+          ? 'video'
+          : String(item.mime_type || '').startsWith('audio/')
+          ? 'audio'
+          : 'image');
+        const mime = normalizeMediaMime(item.mime_type, item.storage_path, kind);
+        item.mime_type = mime || item.mime_type;
+        return mediaPlayUrl(item.storage_path, { mime, kind });
+      },
       caption,
     }),
     createEl('div', { className: 'pe-post__body' }, [

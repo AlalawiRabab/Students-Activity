@@ -2113,10 +2113,17 @@ table.data-table {
 .pe-av-block__label { font-size: 0.82rem; font-weight: 700; color: var(--muted); }
 .pe-av { position: relative; width: 100%; min-height: 48px; display: grid; place-items: center; background: #0f1423; border-radius: 10px; overflow: hidden; color: var(--muted); }
 .pe-av--sm { min-height: 40px; border-radius: 8px; }
+.pe-av--audio { background: var(--surface); border: 1px solid var(--border); }
+.pe-av__shell { width: 100%; display: grid; gap: 0.35rem; padding: 0.45rem; box-sizing: border-box; }
 .pe-av__el { width: 100%; max-height: min(70vh, 520px); display: block; background: #000; }
 .pe-av audio.pe-av__el,
-.pe-av__el[controls][src]:is(audio) { max-height: none; background: transparent; padding: 0.4rem; }
+.pe-av__el[controls]:is(audio) { max-height: none; background: transparent; padding: 0.15rem 0.25rem; min-height: 40px; }
+.pe-av__duration { font-size: 0.8rem; font-weight: 600; color: var(--muted); padding-inline: 0.25rem; }
+.pe-av__fs { justify-self: start; }
+.pe-av__retry { margin-top: 0.25rem; }
+.pe-av--failed { padding: 0.75rem; gap: 0.4rem; text-align: center; }
 .pe-av--loading { min-height: 80px; }
+.pe-av--audio.pe-av--loading { min-height: 64px; }
 
 .pe-preview__rm {
   position: absolute;

@@ -12,12 +12,13 @@ import {
   PARENTS_BUCKET,
   PARENT_SUBMIT_FUNCTION,
   THUMB_URL_EXPIRES_IN,
-} from './config.js?v=5d91e4a-fix';
-import { getSupabase } from './supabase-client.js?v=5d91e4a-fix';
-import { writeAudit } from './supabase-service.js?v=5d91e4a-fix';
-import { removeStorageVerified } from './storage.js?v=5d91e4a-fix';
-import { validateParentImage } from './validators.js?v=5d91e4a-fix';
-import { logDev } from './utils.js?v=5d91e4a-fix';
+  SIGNED_URL_EXPIRES_IN,
+} from './config.js?v=avfix1';
+import { getSupabase } from './supabase-client.js?v=avfix1';
+import { writeAudit } from './supabase-service.js?v=avfix1';
+import { removeStorageVerified } from './storage.js?v=avfix1';
+import { validateParentImage } from './validators.js?v=avfix1';
+import { logDev, getFileExtension } from './utils.js?v=avfix1';
 
 export const STATUS_LABELS = Object.freeze({
   pending: 'بانتظار المراجعة',
@@ -128,39 +129,132 @@ export async function approvedCounts() {
 const urlCache = new Map();
 /** @type {Map<string, string>} blob: URLs للإبطال عند forgetImage */
 const blobUrls = new Map();
+/** @type {Map<string, { url: string, expiresAt: number }>} روابط موقّعة قصيرة للصوت/الفيديو */
+const signedPlayCache = new Map();
+
+const MIME_BY_EXT = Object.freeze({
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+});
+
+/** توحيد MIME للتشغيل (خصوصًا Safari) */
+export function normalizeMediaMime(mime = '', path = '', kind = '') {
+  let m = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (m === 'audio/mp3') m = 'audio/mpeg';
+  if (m === 'audio/x-m4a' || m === 'audio/m4a') m = 'audio/mp4';
+  if (m === 'audio/x-wav' || m === 'audio/wave') m = 'audio/wav';
+  if (m === 'audio/x-aac') m = 'audio/aac';
+  if (!m || m === 'application/octet-stream' || m === 'binary/octet-stream') {
+    const ext = getFileExtension(path || '') || getFileExtension(String(path || '').split('/').pop() || '');
+    const fromExt = MIME_BY_EXT[ext] || '';
+    if (fromExt === 'video/webm' && kind === 'audio') return 'audio/webm';
+    if (fromExt === 'video/mp4' && kind === 'audio') return 'audio/mp4';
+    if (ext === 'webm' && kind === 'audio') return 'audio/webm';
+    return fromExt;
+  }
+  if (kind === 'audio' && m === 'video/webm') return 'audio/webm';
+  if (kind === 'audio' && m === 'video/mp4') return 'audio/mp4';
+  return m;
+}
+
+function typedBlob(blob, mime) {
+  if (!blob) return blob;
+  if (!mime || blob.type === mime) return blob;
+  return new Blob([blob], { type: mime });
+}
 
 /**
- * مرفق عام (غلاف / صورة / فيديو / صوت) عبر download يخضع لـ RLS في كل طلب.
- * لا يُصدر Signed URL قابلة للنسخ — فإلغاء النشر يوقف الطلبات الجديدة فورًا،
- * والروابط السابقة (blob:) تُبطَل من الذاكرة عند forgetImage / تغيير الحالة.
- * ملاحظة: الفيديو حتى 50م.ب يُحمَّل كاملًا في المتصفح لتفعيل التنقّل مع الإبطال الفوري.
+ * مرفق عام (غلاف / صورة) عبر download يخضع لـ RLS في كل طلب.
+ * يُعاد Blob بـ MIME صحيح لأن Safari يرفض الصوت/الفيديو بلا نوع واضح.
+ * @param {string} path
+ * @param {{ mime?: string, kind?: string }} [opts]
  */
-export async function imageObjectUrl(path) {
+export async function imageObjectUrl(path, opts = {}) {
   if (!path) throw new Error('مسار المرفق غير موجود');
-  if (urlCache.has(path)) return urlCache.get(path);
+  const mimeHint = typeof opts === 'string' ? opts : opts?.mime || '';
+  const kind = typeof opts === 'object' ? opts?.kind || '' : '';
+  const cacheKey = `blob:${path}:${mimeHint}:${kind}`;
+  if (urlCache.has(cacheKey)) return urlCache.get(cacheKey);
+  if (urlCache.has(path) && !mimeHint && !kind) return urlCache.get(path);
   const p = (async () => {
     const { data, error } = await getSupabase().storage.from(PARENTS_BUCKET).download(path);
     if (error || !data) {
       logDev('parents media download', error);
       throw error || new Error('تعذّر تحميل المرفق');
     }
+    const mime = normalizeMediaMime(mimeHint || data.type, path, kind);
+    const blob = typedBlob(data, mime);
     const prev = blobUrls.get(path);
     if (prev) URL.revokeObjectURL(prev);
-    const url = URL.createObjectURL(data);
+    const url = URL.createObjectURL(blob);
     blobUrls.set(path, url);
     return url;
   })();
+  urlCache.set(cacheKey, p);
   urlCache.set(path, p);
   try {
     return await p;
   } catch (err) {
+    urlCache.delete(cacheKey);
     urlCache.delete(path);
     throw err;
   }
 }
 
+/**
+ * رابط تشغيل للصوت/الفيديو: Signed URL قصير العمر (Range + ذاكرة أقل)،
+ * مع رجوع لـ Blob مُصحَّح MIME إن فشل التوقيع. الخصوصية عبر RLS دون جعل الـ bucket عاماً.
+ * @param {string} path
+ * @param {{ mime?: string, kind?: 'image'|'video'|'audio' }} [opts]
+ */
+export async function mediaPlayUrl(path, opts = {}) {
+  if (!path) throw new Error('مسار المرفق غير موجود');
+  const kind = opts.kind || inferMediaKind({ mime_type: opts.mime, storage_path: path });
+  const mime = normalizeMediaMime(opts.mime || '', path, kind);
+
+  if (kind === 'image') return imageObjectUrl(path, { mime, kind });
+
+  const now = Date.now();
+  const cached = signedPlayCache.get(path);
+  if (cached && cached.expiresAt > now + 15_000) return cached.url;
+
+  try {
+    // مهلة أطول قليلاً من الصور المصغّرة لتغطية مشاهدة فيديو دون إعادة طلب مستمرة
+    const ttl = Math.max(SIGNED_URL_EXPIRES_IN, THUMB_URL_EXPIRES_IN);
+    const { data, error } = await getSupabase()
+      .storage.from(PARENTS_BUCKET)
+      .createSignedUrl(path, ttl);
+    if (error || !data?.signedUrl) throw error || new Error('تعذّر إنشاء رابط التشغيل');
+    signedPlayCache.set(path, {
+      url: data.signedUrl,
+      expiresAt: now + ttl * 1000,
+    });
+    return data.signedUrl;
+  } catch (err) {
+    logDev('parents signed play url', err);
+    // الرجوع الآمن: تنزيل Blob بنوع صحيح (يعمل إن سمحت RLS وما زال المعتمد منشوراً)
+    return imageObjectUrl(path, { mime, kind });
+  }
+}
+
 export function forgetImage(path) {
+  for (const key of [...urlCache.keys()]) {
+    if (key === path || String(key).includes(`:${path}:`) || String(key).startsWith(`blob:${path}`)) {
+      urlCache.delete(key);
+    }
+  }
   urlCache.delete(path);
+  signedPlayCache.delete(path);
   const blob = blobUrls.get(path);
   if (blob) {
     URL.revokeObjectURL(blob);
@@ -171,18 +265,18 @@ export function forgetImage(path) {
 /** إبطال كل روابط blob المعروضة (عند مغادرة الصفحة أو إغلاق العرض) */
 export function revokeAllMediaBlobs() {
   for (const path of [...blobUrls.keys()]) forgetImage(path);
+  signedPlayCache.clear();
 }
 
 let leaveHooksBound = false;
-/** يربط pagehide/visibilitychange مرة واحدة لإبطال blob عند المغادرة */
+/**
+ * يربط pagehide فقط لإبطال blob عند مغادرة الصفحة فعلياً.
+ * لا نُبطل عند visibilitychange: الآيفون وواتساب يُخفيان الصفحة كثيراً فيتوقف التشغيل.
+ */
 export function bindMediaBlobLifecycle() {
   if (leaveHooksBound || typeof window === 'undefined') return;
   leaveHooksBound = true;
-  const revoke = () => revokeAllMediaBlobs();
-  window.addEventListener('pagehide', revoke);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') revoke();
-  });
+  window.addEventListener('pagehide', () => revokeAllMediaBlobs());
 }
 
 /**
