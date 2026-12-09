@@ -1,18 +1,24 @@
 /**
  * parents-ui.js — عناصر عرض مشتركة لـ «بعيون أهالينا»: صور كسولة + عارض صور
  */
-import { createEl, clearElement, logDev, getFileExtension } from './utils.js?v=avfix1';
-import { icon } from './icons.js?v=avfix1';
+import { createEl, clearElement, logDev, getFileExtension } from './utils.js?v=avfix2';
+import { icon } from './icons.js?v=avfix2';
 
 /** تطبيع خفيف للـ MIME داخل الواجهة (يتوافق مع parents-service.normalizeMediaMime) */
 function uiNormalizeMime(mime = '', path = '', kind = '') {
+  const ext = getFileExtension(path || '');
+  if (ext === 'mov') return 'video/quicktime';
+  if (ext === 'm4a') return 'audio/mp4';
+  if (ext === 'mp3') return 'audio/mpeg';
+  if (ext === 'wav') return 'audio/wav';
+  if (ext === 'aac') return 'audio/aac';
+  if (ext === 'webm') return kind === 'audio' || String(mime).startsWith('audio/') ? 'audio/webm' : 'video/webm';
   let m = String(mime || '').split(';')[0].trim().toLowerCase();
   if (m === 'audio/mp3') m = 'audio/mpeg';
   if (m === 'audio/x-m4a' || m === 'audio/m4a') m = 'audio/mp4';
   if (m === 'audio/x-wav' || m === 'audio/wave') m = 'audio/wav';
   if (m === 'audio/x-aac') m = 'audio/aac';
   if (!m || m === 'application/octet-stream') {
-    const ext = getFileExtension(path || '');
     const map = {
       mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
       ogg: 'audio/ogg', webm: kind === 'audio' ? 'audio/webm' : 'video/webm',

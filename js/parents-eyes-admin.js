@@ -4,8 +4,8 @@
  * صفحة إدارية بحتة: الزائر لا يرى أي بيانات. كل الإجراءات تخضع لـ RLS (is_feature_manager مع
  * جلسة إدارة فُتحت بالرقم السري) في الخادم؛ إخفاء الأزرار هنا للتنظيم فقط.
  */
-import { bootAdminPage } from './app.js?v=avfix1';
-import { isFeatureManager } from './auth.js?v=avfix1';
+import { bootAdminPage } from './app.js?v=avfix2';
+import { isFeatureManager } from './auth.js?v=avfix2';
 import {
   STATUS_LABELS,
   listEvents,
@@ -22,13 +22,13 @@ import {
   deleteEvent,
   bindMediaBlobLifecycle,
   normalizeMediaMime,
-} from './parents-service.js?v=avfix1';
-import { postAttachments, lazyImage, lazyAvPlayer } from './parents-ui.js?v=avfix1';
-import { isMissingSchemaError, renderSchemaNotice } from './file-manager.js?v=avfix1';
-import { openModal, confirmDialog, setButtonLoading, field, refreshParentsPendingBadge, copyShareLinkButton } from './ui.js?v=avfix1';
-import { validateRequired, validateLength, validateParentImage } from './validators.js?v=avfix1';
-import { createEl, clearElement, formatDate, logDev } from './utils.js?v=avfix1';
-import { icon } from './icons.js?v=avfix1';
+} from './parents-service.js?v=avfix2';
+import { postAttachments, lazyImage, lazyAvPlayer } from './parents-ui.js?v=avfix2';
+import { isMissingSchemaError, renderSchemaNotice } from './file-manager.js?v=avfix2';
+import { openModal, confirmDialog, setButtonLoading, field, refreshParentsPendingBadge, copyShareLinkButton } from './ui.js?v=avfix2';
+import { validateRequired, validateLength, validateParentImage } from './validators.js?v=avfix2';
+import { createEl, clearElement, formatDate, logDev } from './utils.js?v=avfix2';
+import { icon } from './icons.js?v=avfix2';
 
 const STATUSES = ['pending', 'approved', 'rejected'];
 

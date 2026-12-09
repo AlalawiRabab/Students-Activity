@@ -14,8 +14,8 @@ import {
   PARENT_MAX_VIDEO_SIZE,
   PARENT_MAX_AUDIO_SIZE,
   PARENT_IMAGE_TYPES,
-} from './config.js?v=avfix1';
-import { getFileExtension } from './utils.js?v=avfix1';
+} from './config.js?v=avfix2';
+import { getFileExtension } from './utils.js?v=avfix2';
 
 const EXT_BY_MIME = {
   'image/jpeg': ['jpg', 'jpeg'],

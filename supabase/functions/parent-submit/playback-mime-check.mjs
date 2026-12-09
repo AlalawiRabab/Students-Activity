@@ -24,17 +24,24 @@ function getFileExtension(filename = '') {
 }
 
 function normalizeMediaMime(mime = '', path = '', kind = '') {
+  const ext = getFileExtension(path);
+  if (ext === 'mov') return 'video/quicktime';
+  if (ext === 'm4a') return 'audio/mp4';
+  if (ext === 'mp3') return 'audio/mpeg';
+  if (ext === 'wav') return 'audio/wav';
+  if (ext === 'aac') return 'audio/aac';
+  if (ext === 'webm') {
+    return kind === 'audio' ? 'audio/webm' : kind === 'video' ? 'video/webm' : (String(mime).startsWith('audio/') ? 'audio/webm' : 'video/webm');
+  }
   let m = String(mime || '').split(';')[0].trim().toLowerCase();
   if (m === 'audio/mp3') m = 'audio/mpeg';
   if (m === 'audio/x-m4a' || m === 'audio/m4a') m = 'audio/mp4';
   if (m === 'audio/x-wav' || m === 'audio/wave') m = 'audio/wav';
   if (m === 'audio/x-aac') m = 'audio/aac';
   if (!m || m === 'application/octet-stream' || m === 'binary/octet-stream') {
-    const ext = getFileExtension(path);
     const fromExt = MIME_BY_EXT[ext] || '';
     if (fromExt === 'video/webm' && kind === 'audio') return 'audio/webm';
     if (fromExt === 'video/mp4' && kind === 'audio') return 'audio/mp4';
-    if (ext === 'webm' && kind === 'audio') return 'audio/webm';
     return fromExt;
   }
   if (kind === 'audio' && m === 'video/webm') return 'audio/webm';
@@ -49,6 +56,7 @@ const cases = [
   ['audio/webm;codecs=opus', 'posts/x/a.webm', 'audio', 'audio/webm'],
   ['video/mp4', 'posts/x/v.mp4', 'video', 'video/mp4'],
   ['', 'posts/x/v.mov', 'video', 'video/quicktime'],
+  ['video/mp4', 'posts/x/v.mov', 'video', 'video/quicktime'],
   ['video/webm', 'posts/x/a.webm', 'audio', 'audio/webm'],
 ];
 

@@ -2,8 +2,8 @@
  * parents-eyes.js — «بعيون أهالينا» للعامة: المناسبات والمشاركات المعتمدة فقط
  * ?event=<id> يعرض صفحة المناسبة
  */
-import { bootPublicPage } from './app.js?v=avfix1';
-import { isFeatureManager } from './auth.js?v=avfix1';
+import { bootPublicPage } from './app.js?v=avfix2';
+import { isFeatureManager } from './auth.js?v=avfix2';
 import {
   listEvents,
   getEvent,
@@ -14,11 +14,11 @@ import {
   bindMediaBlobLifecycle,
   MEDIA_LOCAL_COPY_NOTE,
   normalizeMediaMime,
-} from './parents-service.js?v=avfix1';
-import { lazyImage, postAttachments } from './parents-ui.js?v=avfix1';
-import { isMissingSchemaError } from './file-manager.js?v=avfix1';
-import { createEl, formatDate, logDev } from './utils.js?v=avfix1';
-import { icon } from './icons.js?v=avfix1';
+} from './parents-service.js?v=avfix2';
+import { lazyImage, postAttachments } from './parents-ui.js?v=avfix2';
+import { isMissingSchemaError } from './file-manager.js?v=avfix2';
+import { createEl, formatDate, logDev } from './utils.js?v=avfix2';
+import { icon } from './icons.js?v=avfix2';
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 

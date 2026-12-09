@@ -2,15 +2,15 @@
  * parents-share.js — نموذج مشاركة ولي الأمر (بدون حساب)
  * التحقق هنا للراحة فقط؛ التحقق الفعلي في Edge Function parent-submit.
  */
-import { bootPublicPage } from './app.js?v=avfix1';
+import { bootPublicPage } from './app.js?v=avfix2';
 import {
   listEvents,
   submitParentPost,
   imageObjectUrl,
   bindMediaBlobLifecycle,
   MEDIA_LOCAL_COPY_NOTE,
-} from './parents-service.js?v=avfix1';
-import { isMissingSchemaError } from './file-manager.js?v=avfix1';
+} from './parents-service.js?v=avfix2';
+import { isMissingSchemaError } from './file-manager.js?v=avfix2';
 import {
   PARENT_MAX_IMAGES,
   PARENT_MAX_IMAGE_SIZE,
@@ -18,11 +18,11 @@ import {
   PARENT_MAX_AUDIO_SIZE,
   PARENT_VIDEO_ACCEPT,
   PARENT_AUDIO_ACCEPT,
-} from './config.js?v=avfix1';
-import { validateParentImage, validateParentVideo, validateParentAudio } from './validators.js?v=avfix1';
-import { setButtonLoading, field, copyShareLinkButton } from './ui.js?v=avfix1';
-import { createEl, clearElement, formatBytes, logDev } from './utils.js?v=avfix1';
-import { icon } from './icons.js?v=avfix1';
+} from './config.js?v=avfix2';
+import { validateParentImage, validateParentVideo, validateParentAudio } from './validators.js?v=avfix2';
+import { setButtonLoading, field, copyShareLinkButton } from './ui.js?v=avfix2';
+import { createEl, clearElement, formatBytes, logDev } from './utils.js?v=avfix2';
+import { icon } from './icons.js?v=avfix2';
 
 export const CONSENT_TEXT =
   'أؤكد موافقتي وامتلاكي الإذن بمشاركة الصور والفيديو والتسجيلات الصوتية المرفقة للنشر في منصة المدرسة';
